@@ -16,5 +16,5 @@ cmake --build build
 Then run the server:
 
 ```bash
-./build/cotr_server
+./build/ttt_server
 ```

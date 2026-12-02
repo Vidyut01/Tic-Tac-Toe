@@ -10,6 +10,7 @@ add_executable(ttt_server
     src/handler.cpp
     src/game.cpp
     src/messages.cpp
+    src/room.cpp
 )
 
 target_include_directories(ttt_server PRIVATE include)

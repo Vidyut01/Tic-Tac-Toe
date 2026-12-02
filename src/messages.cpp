@@ -3,6 +3,7 @@
 namespace {
     enum class MsgType {
         Join,
+        Left,
         Reassign,
         GameState,
         Info,
@@ -31,6 +32,7 @@ namespace {
     const char* toString(MsgType t) {
         switch (t) {
             case MsgType::Join:      return "join";
+            case MsgType::Left:      return "left";
             case MsgType::Reassign:  return "reassign";
             case MsgType::GameState: return "gameState";
             case MsgType::Info:      return "info";
@@ -41,7 +43,7 @@ namespace {
 
     // anonymous namespace loads local "send" and
     // prevents overload of "send" syscall wrapper
-    void send(connection *conn, MsgType type, const json &data) {
+    void send(connection *conn, MsgType type, const json &data = json::object()) {
         // Return silently if no connection
         if (!conn) return;
         json msg = {
@@ -65,9 +67,13 @@ namespace {
     }
 }
 
-void msg::sendJoin(connection *conn, Mark mark) {
-    json data = {{"mark", toString(mark)}};
+void msg::sendJoin(connection *conn, Mark mark, const std::string &id) {
+    json data = {{"mark", toString(mark)}, {"roomId", id}};
     send(conn, MsgType::Join, data);
+}
+
+void msg::sendLeft(connection *conn) {
+    send(conn, MsgType::Left);
 }
 
 void msg::sendReassign(connection *conn, Mark mark) {

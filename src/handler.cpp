@@ -1,68 +1,53 @@
 #include "handler.h"
 
-static connection *playerx = nullptr;
-static connection *playero = nullptr;
+static void set_id(connection *conn, const std::string &id);
+static const std::string* get_id(connection *conn);
+static void delete_id(connection *conn);
 
-static Game game;
+static std::unordered_map<std::string, Room> rooms;
 
 void open_socket(connection &conn) {
-    json mesg;
-    if (!playerx){
-        playerx = &conn;
-        msg::sendJoin(&conn, Mark::X);
-
-        msg::sendInfo(&conn, "Waiting for Player 2");
-        msg::sendState(playerx, game);
-
-        std::cout << "Player X in\n\n";
-    }
-    else if (!playero) {
-        playero = &conn;
-        msg::sendJoin(&conn, Mark::O);
-
-        game.startGame();
-        msg::broadcastInfo(playerx, playero, "Game Started, X to play");
-        msg::broadcastState(playerx, playero, game);
-
-        std::cout << "Player O on\n\nGame Started\n\n";
-        
-        game.draw_board();
-    }
-    else {
-        conn.close("No spots left");
-    }
+    std::cout << conn.get_remote_ip() << " connected" << std::endl;
+    conn.userdata(nullptr);
 }
 
 void close_socket(connection &conn, const std::string &reason, uint16_t code) {
-    if (&conn == playerx) {
-        if (playero){
-            msg::sendReassign(playero, Mark::X);
-            playerx = playero;
-            playero = nullptr;
-        }
-        else playerx = nullptr;
+    std::string playerRoom = "";
+    if (auto *id = get_id(&conn)) playerRoom = *id;
+
+    Room *curr_room = nullptr;
+    if (playerRoom != "") {
+        auto it = rooms.find(playerRoom);
+        if (it != rooms.end())
+            curr_room = &it->second;
     }
-    else if (&conn == playero) {
-        msg::sendInfo(playerx, "Other player left, waiting for new player");
-        playero = nullptr;
+
+    if (curr_room) {
+        curr_room->removePlayer(&conn);
+        if (curr_room->isEmpty())
+            rooms.erase(playerRoom);
+        else
+            msg::broadcastState(curr_room->getX(), curr_room->getO(), curr_room->getGame());
     }
-    else return;
-    game = Game();
-    msg::broadcastState(playerx, playero, game);
+
+    delete_id(&conn);
 }
 
 void message(connection &conn, const std::string &data, bool isBinary) {
-    Mark player;
-    char playerChar;
-    if (&conn == playerx) {
-        player = Mark::X;
-        playerChar = 'X';
+    std::string playerRoom = "";
+    if (auto *id = get_id(&conn)) playerRoom = *id;
+
+    Room *curr_room = nullptr;
+    if (playerRoom != "") {
+        auto it = rooms.find(playerRoom);
+        if (it == rooms.end()) {
+            // Should Never Reach Here
+            delete_id(&conn);
+            msg::sendError(&conn, "You are in an invalid room. Room will be cleared");
+            return;
+        }
+        curr_room = &it->second;
     }
-    else if (&conn == playero) {
-        player= Mark::O;
-        playerChar = 'O';
-    }
-    else return;
 
     json req = json::parse(data, nullptr, false);
     if (req.is_discarded() || !req.is_object()) {
@@ -76,13 +61,80 @@ void message(connection &conn, const std::string &data, bool isBinary) {
 
     try {
         auto type = req["type"];
-        if (type == "playMove") {
+        if (type == "createRoom") {
+            if (curr_room) {
+                msg::sendError(&conn, "Cannot create a new room while in a room");
+                return;
+            }
+            std::string room_id;
+            do {room_id = generate_id();} while (rooms.contains(room_id));
+            auto &room = rooms.emplace(room_id, Room(room_id)).first->second;
+
+            auto m = room.addPlayer(&conn);
+            set_id(&conn, room_id);
+
+            msg::sendJoin(&conn, m, room_id);
+            msg::sendState(&conn, room.getGame());
+        }
+        else if (type == "joinRoom") {
+            if (curr_room) {
+                msg::sendError(&conn, "Cannot join a new room while in a room");
+                return;
+            }
+            if (!req.contains("roomId") || !req["roomId"].is_string()) {
+                msg::sendError(&conn, "Missing or invalid room code");
+                return;
+            }
+
+            auto room_id = req["roomId"].get<std::string>();
+            auto it = rooms.find(room_id);
+            if (it == rooms.end()) {
+                msg::sendError(&conn, "No room with given room code");
+                return;
+            }
+            auto &room = it->second;
+
+            auto m = room.addPlayer(&conn);
+            if (m == Mark::Empty) {
+                msg::sendError(&conn, "Room is full");
+                return;
+            }
+            set_id(&conn, room_id);
+
+            msg::sendJoin(&conn, m, room_id);
+            msg::broadcastState(room.getX(), room.getO(), room.getGame());
+        }
+        else if (type == "leaveRoom") {
+            if (!curr_room) {
+                msg::sendError(&conn, "You are not in a room");
+                return;
+            }
+
+            curr_room->removePlayer(&conn);
+            delete_id(&conn);
+
+            msg::sendLeft(&conn);
+
+            if (curr_room->isEmpty())
+                rooms.erase(playerRoom);
+            else
+                msg::broadcastState(curr_room->getX(), curr_room->getO(), curr_room->getGame());
+        }
+
+        else if (type == "playMove") {
+            if (!curr_room) {
+                msg::sendError(&conn, "You are not in a room");
+                return;
+            }
+
             if (!req.contains("cell") || !req["cell"].is_number_integer()) {
                 msg::sendError(&conn, "Invalid or missing cell");
                 return;
             }
 
-            auto r = game.applyMove(player, req["cell"].get<int>());
+            auto &game = curr_room->getGame();
+
+            auto r = game.applyMove(curr_room->seatOf(&conn), req["cell"].get<int>());
             
             if (r == Result::CellOccupied)
                 msg::sendError(&conn, "Cell is occupied. Try Again");
@@ -95,42 +147,30 @@ void message(connection &conn, const std::string &data, bool isBinary) {
             else if (r == Result::GameOver)
                 msg::sendError(&conn, "Game is already over");
             else {
-                msg::broadcastInfo(playerx, playero,
-                    std::format("{} placed at cell {}", playerChar, req["cell"].get<int>())
-                );
-
+                // Purely for debug
                 game.draw_board();
 
-                if (game.getStatus() != Status::Playing) {
-                    if (game.getStatus() == Status::Won) {
-                        msg::broadcastInfo(playerx, playero,
-                            std::format("Player {} Wins!", playerChar)
-                        );
-                    }
-                    else if (game.getStatus() == Status::Draw) {
-                        msg::broadcastInfo(playerx, playero, "Game End in Draw");
-                    }
-                }
-                msg::broadcastState(playerx, playero, game);
+                msg::broadcastState(curr_room->getX(), curr_room->getO(), game);
             }
         }
         else if (type == "restartGame") {
+            if (!curr_room) {
+                msg::sendError(&conn, "You are not in a room");
+                return;
+            }
+
+            auto &game = curr_room->getGame();
             if (game.getStatus() != Status::Draw && game.getStatus() != Status::Won) {
                 msg::sendError(&conn, "Can only restart completed games");
                 return;
             }
-            game = Game();
-            msg::broadcastInfo(playerx, playero, "New Game Created");
-            
-            if (playerx && playero) {
-                game.startGame();
-                msg::broadcastInfo(playerx, playero, "Game Started, X to play");
 
-                game.draw_board();
-            }
-            msg::broadcastState(playerx, playero, game);
+            curr_room->restartGame();
+
+            game.draw_board();
+
+            msg::broadcastState(curr_room->getX(), curr_room->getO(), game);
         }
-        // All valid types
         // default
         else {
             msg::sendError(&conn, "Unknown message type");
@@ -141,4 +181,22 @@ void message(connection &conn, const std::string &data, bool isBinary) {
         msg::sendError(&conn, err.what());
         return;
     }
+}
+
+void set_id(connection *conn, const std::string &id) {
+    if (auto *existing = static_cast<std::string *>(conn->userdata())) {
+        *existing = id;
+    }
+    else {
+        conn->userdata(new std::string(id));
+    }
+}
+
+const std::string* get_id(connection *conn) {
+    return static_cast<std::string *>(conn->userdata());
+}
+
+void delete_id(connection *conn) {
+    delete static_cast<std::string *>(conn->userdata());
+    conn->userdata(nullptr);
 }

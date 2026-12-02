@@ -5,10 +5,13 @@
 
 #include "game.h"
 #include "messages.h"
+#include "room.h"
+#include "helper.h"
 
 #include <string>
 #include <format>
 #include <array>
+#include <unordered_map>
 
 #define OPEN_HANDLER open_socket
 #define MESSAGE_HANDLER message

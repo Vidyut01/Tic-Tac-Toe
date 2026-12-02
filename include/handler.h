@@ -4,6 +4,7 @@
 #include "nlohmann/json.hpp"
 
 #include "game.h"
+#include "messages.h"
 
 #include <string>
 #include <format>
@@ -19,8 +20,3 @@ using crow::websocket::connection;
 void open_socket(connection &conn);
 void close_socket(connection &conn, const std::string &reason, uint16_t code);
 void message(connection &conn, const std::string &data, bool isBinary);
-
-enum MessageType {
-    MESSAGE_INFO,
-    MESSAGE_ERROR
-};

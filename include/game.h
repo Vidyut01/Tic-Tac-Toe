@@ -33,6 +33,8 @@ private:
     Mark turn = Mark::X;
     Status status = Status::Waiting;
     Mark winner = Mark::Empty;
+    
+    void checkWinner();
 
 public:
     Status getStatus() const {return status;}
@@ -44,7 +46,4 @@ public:
     Result applyMove(Mark who, int cell);
 
     void draw_board() const;
-
-private:
-    void checkWinner();
 };

@@ -17,6 +17,7 @@ void open_socket(connection &conn) {
         std::cout << "Player X in\n\n";
     }
     else if (!playero) {
+        playero = &conn;
         msg::sendJoin(&conn, Mark::O);
 
         game.startGame();
@@ -28,8 +29,7 @@ void open_socket(connection &conn) {
         game.draw_board();
     }
     else {
-        msg::sendError(&conn, "No Spots Left. Closing connection");
-        conn.close();
+        conn.close("No spots left");
     }
 }
 

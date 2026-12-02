@@ -7,7 +7,6 @@ static void delete_id(connection *conn);
 static std::unordered_map<std::string, Room> rooms;
 
 void open_socket(connection &conn) {
-    std::cout << conn.get_remote_ip() << " connected" << std::endl;
     conn.userdata(nullptr);
 }
 
@@ -146,12 +145,8 @@ void message(connection &conn, const std::string &data, bool isBinary) {
                 msg::sendError(&conn, "Invalid cell");
             else if (r == Result::GameOver)
                 msg::sendError(&conn, "Game is already over");
-            else {
-                // Purely for debug
-                game.draw_board();
-
+            else
                 msg::broadcastState(curr_room->getX(), curr_room->getO(), game);
-            }
         }
         else if (type == "restartGame") {
             if (!curr_room) {
@@ -164,11 +159,8 @@ void message(connection &conn, const std::string &data, bool isBinary) {
                 msg::sendError(&conn, "Can only restart completed games");
                 return;
             }
-
+            
             curr_room->restartGame();
-
-            game.draw_board();
-
             msg::broadcastState(curr_room->getX(), curr_room->getO(), game);
         }
         // default
@@ -177,9 +169,9 @@ void message(connection &conn, const std::string &data, bool isBinary) {
             return;
         }
     }
-    catch (const json::out_of_range &err) {
-        msg::sendError(&conn, err.what());
-        return;
+    catch (const std::exception &e) {
+        CROW_LOG_ERROR << "message handler: " << e.what();
+        msg::sendError(&conn, "Internal error");
     }
 }
 

@@ -1,14 +1,8 @@
 #include "room.h"
 
 Mark Room::addPlayer(connection *conn) {
-    if (!x) {
-        x = conn;
-        std::cout << "Player X on\n\n";
-    }
-    else if (!o) {
-        o = conn;
-        std::cout << "Player O on\n\n";
-    }
+    if (!x) x = conn;
+    else if (!o) o = conn;
     else return Mark::Empty;
     
     if (x && o) game.startGame();
@@ -18,14 +12,8 @@ Mark Room::addPlayer(connection *conn) {
 
 void Room::removePlayer(connection *conn) {
     auto m = seatOf(conn);
-    if (m == Mark::X) {
-        x = nullptr;
-        std::cout << "Player X out\n\n";
-    }
-    else if (m == Mark::O) {
-        o = nullptr;
-        std::cout << "Player O out\n\n";
-    }
+    if (m == Mark::X) x = nullptr;
+    else if (m == Mark::O) o = nullptr;
     else return;
 
     game = Game{};

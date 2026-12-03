@@ -39,13 +39,15 @@ python server/test_script.py
 
 ## Client
 
-`client/` contains a React 19 + TypeScript app built with Vite, with the React Compiler enabled. It is still the starter template and does not connect to the server yet.
+`client/` contains a React 19 + TypeScript app built with Vite, with the React Compiler and Tailwind CSS. You can create a room, share its code, join a friend's room, play, restart a finished game and leave.
 
 ```bash
 cd client
 npm install
 npm run dev
 ```
+
+Start the server first, then open two browser tabs at the Vite URL to play against yourself. The client connects to `ws://<page host>:18080/ws`, so other devices on your network can join through your machine's IP. To use a different server, set `VITE_WS_URL` (for example `VITE_WS_URL=ws://example.com:18080/ws npm run dev`).
 
 ## Protocol
 

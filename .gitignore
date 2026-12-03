@@ -1,18 +1,16 @@
-# CMake
-build/
-builds/
-.cmake/
-CMakeUserPresets.json
-cmake-build-*/
-vcpkg_installed/
-.conan/
+.vscode/
+.idea/
+.vs/
+*.user
+*.suo
+*.sln
+*.vcxproj
+*.filters
 
-# Binaries
-*.o
-*.obj
-*.a
-*.lib
-*.so
-*.dylib
-*.exe
-*.dll
+.DS_Store
+Thumbs.db
+
+.log
+.env
+.env.*
+!.env.example

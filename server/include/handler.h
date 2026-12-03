@@ -9,7 +9,6 @@
 #include "helper.h"
 
 #include <string>
-#include <format>
 #include <array>
 #include <unordered_map>
 
